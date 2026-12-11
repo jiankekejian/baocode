@@ -262,10 +262,13 @@ class IrohEndpoint {
   /// (under test). [portmap] false: disables automatic UPnP / NAT-PMP / PCP
   /// port mapping. [externalAddrs]: static external socket addresses
   /// (`ip:port`, `[ip6]:port`) advertised directly by the endpoint.
+  /// [proxy]: an HTTP(S) proxy (`http://[user:password@]host:port`) the
+  /// relay connection goes through.
   static Future<IrohEndpoint> bind({
     required Uint8List secret,
     required String alpn,
     List<String> relays = const [],
+    String? proxy,
     int port = 0,
     bool strictPort = false,
     bool accept = false,
@@ -280,6 +283,7 @@ class IrohEndpoint {
       jsonEncode({
         'alpn': alpn,
         'relays': relays,
+        if (proxy != null && proxy.isNotEmpty) 'proxy': proxy,
         'port': port,
         'strictPort': strictPort,
         'accept': accept,

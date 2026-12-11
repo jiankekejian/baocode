@@ -127,6 +127,38 @@ void main() {
     ]);
   });
 
+  test('relay URLs may be written as ws or wss, and the relay path with '
+      'them', () {
+    expect(
+      parseRelayUrl('wss://relay.example.com'),
+      'https://relay.example.com',
+    );
+    expect(
+      parseRelayUrl('wss://relay.example.com/relay'),
+      'https://relay.example.com',
+    );
+    expect(
+      parseRelayUrl('wss://relay.example.com:8443/relay/'),
+      'https://relay.example.com:8443',
+    );
+    expect(parseRelayUrl('ws://10.0.0.1:3340'), 'http://10.0.0.1:3340');
+    expect(parseRelayUrl('wss://relay.example.com/x'), isNull);
+  });
+
+  test('a proxy address: http or https, the scheme added when missing', () {
+    expect(parseProxyUrl('127.0.0.1:7890'), 'http://127.0.0.1:7890');
+    expect(parseProxyUrl(' http://proxy.corp:3128 '), 'http://proxy.corp:3128');
+    expect(
+      parseProxyUrl('https://user:pass@proxy.corp:8443'),
+      'https://user:pass@proxy.corp:8443',
+    );
+    expect(parseProxyUrl('http://[::1]:7890'), 'http://[::1]:7890');
+    expect(parseProxyUrl('socks5://127.0.0.1:1080'), isNull);
+    expect(parseProxyUrl('http://proxy.corp/pac'), isNull);
+    expect(parseProxyUrl('not a proxy'), isNull);
+    expect(parseProxyUrl(''), isNull);
+  });
+
   test('LAN addresses are told from those across the internet', () {
     expect(isLanAddress('192.168.1.5:47100'), isTrue);
     expect(isLanAddress('10.1.2.3:1'), isTrue);
