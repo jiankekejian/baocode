@@ -9325,6 +9325,27 @@ class AppLocalizationsZh extends AppLocalizations {
       '通过 UPnP、NAT-PMP 或 PCP 向路由器自动申请端口映射。已在路由器上手动配置静态端口转发时可以关闭。';
 
   @override
+  String get mobileProxy => 'HTTP 代理';
+
+  @override
+  String get mobileProxyDescription => '中继连接经由这个 HTTP 代理。留空则直连中继。';
+
+  @override
+  String get mobileProxyInvalid => '不是代理地址';
+
+  @override
+  String get mobileUseSystemProxy => '使用系统代理';
+
+  @override
+  String get mobileUseSystemProxyDescription => '中继连接经由这台电脑系统设置的代理。';
+
+  @override
+  String get mobileSystemProxyInUse => '来自系统设置。';
+
+  @override
+  String get mobileSystemProxyNone => '系统没有设置代理，中继直连。';
+
+  @override
   String get mobilePublicAddress => '公网地址 / DDNS';
 
   @override

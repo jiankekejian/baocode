@@ -325,6 +325,28 @@ class LinkHost extends ChangeNotifier {
   LinkRelayMode _relayMode = LinkRelayMode.auto;
   LinkRelayMode get relayMode => _relayMode;
 
+  String? _proxy;
+
+  /// The HTTP(S) proxy typed for when this computer's is not used: for a
+  /// network that allows nothing else out. Null: straight to the relay.
+  String? get manualProxy => _proxy;
+
+  bool _useSystemProxy = true;
+
+  /// The relay connection goes through the proxy this computer is set to
+  /// (Settings → Mobile; on by default).
+  bool get useSystemProxy => _useSystemProxy;
+
+  String? _systemProxy;
+
+  /// The proxy this computer's settings name now, if any.
+  String? get systemProxy => _systemProxy;
+
+  /// The HTTP(S) proxy the relay connection goes through now: this
+  /// computer's while [useSystemProxy], else the one typed. Null: straight
+  /// to the relay.
+  String? get proxy => _useSystemProxy ? _systemProxy : _proxy;
+
   List<String> _pinnedRelays = const [];
 
   /// Which of [relays] is kept to now, while [relayMode] is pinned: the
@@ -500,6 +522,10 @@ class LinkHost extends ChangeNotifier {
       _linkPort = port;
     }
     _portmap = json['portmap'] != false;
+    _useSystemProxy = json['useSystemProxy'] != false;
+    if (json['proxy'] case final String text) {
+      _proxy = parseProxyUrl(text);
+    }
     if (json['publicAddress'] case final String text) {
       _publicAddress = PublicAddress.parse(text);
     }
@@ -545,6 +571,7 @@ class LinkHost extends ChangeNotifier {
       });
     }
     _device = await platform.device();
+    _systemProxy = await platform.systemProxy();
     if (save) await _save();
     notifyListeners();
     if (_enabled) await _start();
@@ -565,6 +592,8 @@ class LinkHost extends ChangeNotifier {
     'pinnedRelay': ?_pinnedRelays.firstOrNull,
     'linkPort': _linkPort,
     'portmap': _portmap,
+    'useSystemProxy': _useSystemProxy,
+    if (_proxy != null) 'proxy': _proxy,
     if (_publicAddress != null) 'publicAddress': _publicAddress.toString(),
     'phones': [for (final phone in _phones.values) phone.toJson()],
     if (_legacy.isNotEmpty)
@@ -759,6 +788,36 @@ class LinkHost extends ChangeNotifier {
     });
   }
 
+  /// Keeps to [text] as the HTTP(S) proxy the relay connection goes
+  /// through; empty or null, straight to it. Answers false, changing
+  /// nothing, for a text that is not a proxy address.
+  Future<bool> setProxy(String? text) async {
+    final trimmed = text?.trim() ?? '';
+    final String? proxy;
+    if (trimmed.isEmpty) {
+      proxy = null;
+    } else {
+      proxy = parseProxyUrl(trimmed);
+      if (proxy == null) return false;
+    }
+    if (!_loaded || proxy == _proxy) return true;
+    await _relaysChanging(() => _proxy = proxy, always: true);
+    return true;
+  }
+
+  /// Goes through this computer's proxy from now on ([useSystemProxy]), or
+  /// no longer: then the one typed ([setProxy]) is. Unchecking keeps what
+  /// the field showed, the system's, to be edited.
+  Future<void> setUseSystemProxy(bool use) async {
+    if (!_loaded || use == _useSystemProxy) return;
+    if (use) {
+      _systemProxy = await platform?.systemProxy() ?? _systemProxy;
+    } else {
+      _proxy ??= _systemProxy;
+    }
+    await _relaysChanging(() => _useSystemProxy = use, always: true);
+  }
+
   /// [json]'s relay URLs, each once.
   static List<String> _relayList(Object? json) => {
     for (final url in (json as List?)?.whereType<String>() ?? const <String>[])
@@ -909,7 +968,7 @@ class LinkHost extends ChangeNotifier {
     try {
       var reachable = false;
       for (final url in list) {
-        if (await platform.probeRelay(url)) {
+        if (await platform.probeRelay(url, proxy: proxy)) {
           reachable = true;
           break;
         }
@@ -966,7 +1025,7 @@ class LinkHost extends ChangeNotifier {
       for (var i = 0; i < list.length; i++) {
         if (i == _active || (!down && i > _active)) continue;
         if (_turnedAway.contains(list[i])) continue;
-        if (!await platform.probeRelay(list[i])) continue;
+        if (!await platform.probeRelay(list[i], proxy: proxy)) continue;
         // The settings, or the link, changed meanwhile.
         if (!listEquals(list, relays) ||
             activeRelay != relay ||
@@ -1012,6 +1071,7 @@ class LinkHost extends ChangeNotifier {
       final node = await platform.bind(
         _identity,
         relays: _bound,
+        proxy: proxy,
         port: _linkPort,
         // Direct-only: phones were told this port, so there is no other.
         strictPort: _relayMode == LinkRelayMode.direct,
@@ -1066,13 +1126,35 @@ class LinkHost extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Where it stands on the network, asked again now.
+  /// Where it stands on the network, asked again now; and this computer's
+  /// proxy, which may have been changed since.
   Future<void> refresh() async {
+    await _readSystemProxy();
     final node = _node;
     if (node == null) return;
     _info = await node.info();
     _scheduleRecheck();
     notifyListeners();
+  }
+
+  /// Reads this computer's proxy again; while [useSystemProxy], a change
+  /// binds the endpoint anew.
+  Future<void> _readSystemProxy() async {
+    final platform = this.platform;
+    if (platform == null || !_loaded) return;
+    final before = proxy;
+    final system = await platform.systemProxy();
+    if (system == _systemProxy) return;
+    _systemProxy = system;
+    notifyListeners();
+    if (_useSystemProxy &&
+        before != proxy &&
+        _enabled &&
+        !_disposed &&
+        _status == LinkHostStatus.listening) {
+      await _stop();
+      if (_enabled && !_disposed) await _start();
+    }
   }
 
   /// The relays to tell a phone: the one kept to now first, then the rest

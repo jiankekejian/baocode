@@ -44,6 +44,9 @@ class _MobileSettingsPageState extends State<MobileSettingsPage>
   bool _customPicked = false;
   String? _customError;
 
+  /// What is wrong with the proxy address typed.
+  String? _proxyError;
+
   /// What is wrong with the direct port typed.
   String? _portError;
 
@@ -202,6 +205,10 @@ class _MobileSettingsPageState extends State<MobileSettingsPage>
               _publicAddressRow(l10n),
             ],
             _portmapRow(l10n),
+            if (host.relayMode != LinkRelayMode.direct) ...[
+              _systemProxyRow(l10n),
+              _proxyRow(l10n),
+            ],
           ],
         ),
         SettingsGroup(
@@ -457,6 +464,51 @@ class _MobileSettingsPageState extends State<MobileSettingsPage>
     value: _host.portmap,
     onChanged: (value) => unawaited(_host.setPortmap(value)),
   );
+
+  /// Whether the relay connection goes through this computer's proxy.
+  Widget _systemProxyRow(AppLocalizations l10n) => SettingsSwitchRow(
+    label: l10n.mobileUseSystemProxy,
+    description: l10n.mobileUseSystemProxyDescription,
+    value: _host.useSystemProxy,
+    onChanged: (value) => unawaited(_host.setUseSystemProxy(value)),
+  );
+
+  /// The proxy the relay connection goes through: this computer's, shown
+  /// and not to be typed over, or one's own for a network that allows
+  /// nothing else out.
+  Widget _proxyRow(AppLocalizations l10n) {
+    final host = _host;
+    if (host.useSystemProxy) {
+      final system = host.systemProxy;
+      return SettingsRow(
+        label: l10n.mobileProxy,
+        description: system == null
+            ? l10n.mobileSystemProxyNone
+            : l10n.mobileSystemProxyInUse,
+        trailing: system == null
+            ? null
+            : SelectableText(system, style: SettingsText.path),
+      );
+    }
+    return SettingsRow(
+      label: l10n.mobileProxy,
+      description: _proxyError ?? l10n.mobileProxyDescription,
+      trailing: SettingsTextField(
+        value: host.manualProxy ?? '',
+        hint: 'http://127.0.0.1:7890',
+        semanticLabel: l10n.mobileProxy,
+        width: 240,
+        onSubmitted: (text) {
+          if (text.isNotEmpty && parseProxyUrl(text) == null) {
+            setState(() => _proxyError = l10n.mobileProxyInvalid);
+            return;
+          }
+          setState(() => _proxyError = null);
+          unawaited(_host.setProxy(text));
+        },
+      ),
+    );
+  }
 
   Widget _publicAddressRow(AppLocalizations l10n) => SettingsRow(
     label: l10n.mobilePublicAddress,

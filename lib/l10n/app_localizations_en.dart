@@ -9857,6 +9857,30 @@ class AppLocalizationsEn extends AppLocalizations {
       'Ask the router to map a port over UPnP, NAT-PMP, or PCP. Turn off if you already configured static port forwarding.';
 
   @override
+  String get mobileProxy => 'HTTP Proxy';
+
+  @override
+  String get mobileProxyDescription =>
+      'The HTTP proxy the relay connection goes through. Leave empty to connect straight to the relay.';
+
+  @override
+  String get mobileProxyInvalid => 'Not a proxy address';
+
+  @override
+  String get mobileUseSystemProxy => 'Use System Proxy';
+
+  @override
+  String get mobileUseSystemProxyDescription =>
+      'The relay connection goes through the proxy this computer is set to.';
+
+  @override
+  String get mobileSystemProxyInUse => 'From the system\'s settings.';
+
+  @override
+  String get mobileSystemProxyNone =>
+      'No system proxy is set; the relay is reached directly.';
+
+  @override
   String get mobilePublicAddress => 'Public Address or DDNS';
 
   @override

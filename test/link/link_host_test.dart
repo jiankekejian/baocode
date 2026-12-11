@@ -211,6 +211,17 @@ void main() {
       expect(platform.probed, containsAll([second, third]));
     });
 
+    test('probes go through the proxy kept to', () async {
+      platform.systemProxySetting = null;
+      await host.setUseSystemProxy(false);
+      await host.setProxy('http://127.0.0.1:7890');
+      platform.network.relaysDown.add(first);
+      await platform.node!.changed();
+      await settle();
+      expect(platform.probed, contains(second));
+      expect(platform.probedProxy, everyElement('http://127.0.0.1:7890'));
+    });
+
     test('one that turns it away is left, and not gone back to', () async {
       platform.network.relaysDenying[first] = 'banned';
       await platform.node!.changed();
@@ -259,6 +270,89 @@ void main() {
       await peer.close();
     },
   );
+
+  test('the HTTP proxy: kept, bound with, and another binds afresh', () async {
+    platform.systemProxySetting = null;
+    await host.setEnabled(true);
+    await host.setUseSystemProxy(false);
+    expect(host.proxy, isNull);
+    expect(platform.boundProxy, isNull);
+
+    expect(await host.setProxy('127.0.0.1:7890'), isTrue);
+    expect(host.proxy, 'http://127.0.0.1:7890');
+    expect(platform.boundProxy, 'http://127.0.0.1:7890');
+    expect(platform.kept['proxy'], 'http://127.0.0.1:7890');
+
+    // The same one again: nothing rebound.
+    final binds = platform.binds;
+    expect(await host.setProxy('http://127.0.0.1:7890'), isTrue);
+    expect(platform.binds, binds);
+
+    // HTTP(S) proxies only, as iroh dials them: not a SOCKS one.
+    expect(await host.setProxy('socks5://127.0.0.1:1080'), isFalse);
+    expect(host.proxy, 'http://127.0.0.1:7890');
+
+    // Cleared: direct again, and bound so.
+    expect(await host.setProxy(''), isTrue);
+    expect(host.proxy, isNull);
+    expect(platform.boundProxy, isNull);
+    expect(platform.kept.containsKey('proxy'), isFalse);
+  });
+
+  test('the proxy kept is used again on the next run', () async {
+    host.dispose();
+    platform.kept = {
+      'enabled': true,
+      'useSystemProxy': false,
+      'proxy': 'http://proxy.corp:3128',
+    };
+    host = LinkHost(workspace: workspace, platform: platform);
+    await host.load();
+    expect(host.proxy, 'http://proxy.corp:3128');
+    expect(platform.boundProxy, 'http://proxy.corp:3128');
+  });
+
+  test('the system proxy is used until unchecked, then one\'s own', () async {
+    host.dispose();
+    platform.kept = {'enabled': true};
+    platform.systemProxySetting = 'http://sys.corp:3128';
+    host = LinkHost(workspace: workspace, platform: platform);
+    await host.load();
+    // Checked from the first: the system's proxy, bound with.
+    expect(host.useSystemProxy, isTrue);
+    expect(host.systemProxy, 'http://sys.corp:3128');
+    expect(host.proxy, 'http://sys.corp:3128');
+    expect(platform.boundProxy, 'http://sys.corp:3128');
+
+    // Unchecked: the field keeps what it showed, now to be edited.
+    await host.setUseSystemProxy(false);
+    expect(host.useSystemProxy, isFalse);
+    expect(host.manualProxy, 'http://sys.corp:3128');
+    expect(host.proxy, 'http://sys.corp:3128');
+    expect(platform.kept['useSystemProxy'], isFalse);
+
+    expect(await host.setProxy('proxy.other:8080'), isTrue);
+    expect(host.proxy, 'http://proxy.other:8080');
+    expect(platform.boundProxy, 'http://proxy.other:8080');
+
+    // Checked again: the system's, bound with.
+    await host.setUseSystemProxy(true);
+    expect(host.proxy, 'http://sys.corp:3128');
+    expect(platform.boundProxy, 'http://sys.corp:3128');
+    expect(platform.kept['useSystemProxy'], isTrue);
+  });
+
+  test('checked with no system proxy: the relay is reached directly', () async {
+    host.dispose();
+    platform.kept = {'enabled': true};
+    platform.systemProxySetting = null;
+    host = LinkHost(workspace: workspace, platform: platform);
+    await host.load();
+    expect(host.useSystemProxy, isTrue);
+    expect(host.systemProxy, isNull);
+    expect(host.proxy, isNull);
+    expect(platform.boundProxy, isNull);
+  });
 
   test('the direct port: kept, and bound to alone', () async {
     await host.setEnabled(true);
@@ -1232,6 +1326,7 @@ class _ProbeOverridePlatform extends FakeLinkPlatform {
   Future<LinkNode> bind(
     LinkIdentity identity, {
     required List<String> relays,
+    String? proxy,
     required int port,
     bool strictPort = false,
     bool portmap = true,
@@ -1241,6 +1336,7 @@ class _ProbeOverridePlatform extends FakeLinkPlatform {
     return super.bind(
       identity,
       relays: relays,
+      proxy: proxy,
       port: port,
       strictPort: strictPort,
       portmap: portmap,
@@ -1249,8 +1345,9 @@ class _ProbeOverridePlatform extends FakeLinkPlatform {
   }
 
   @override
-  Future<bool> probeRelay(String url) async {
+  Future<bool> probeRelay(String url, {String? proxy}) async {
     probed.add(url);
+    probedProxy.add(proxy);
     return probeResult;
   }
 }

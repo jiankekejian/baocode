@@ -14,6 +14,7 @@ class FakeLinkPlatform implements LinkPlatform {
 
   /// What it was bound with last.
   List<String> boundRelays = const [];
+  String? boundProxy;
   int boundPort = 0;
   bool boundStrictPort = false;
   bool boundPortmap = true;
@@ -33,6 +34,7 @@ class FakeLinkPlatform implements LinkPlatform {
   Future<LinkNode> bind(
     LinkIdentity identity, {
     required List<String> relays,
+    String? proxy,
     required int port,
     bool strictPort = false,
     bool portmap = true,
@@ -40,6 +42,7 @@ class FakeLinkPlatform implements LinkPlatform {
   }) async {
     binds++;
     boundRelays = relays;
+    boundProxy = proxy;
     boundPort = port;
     boundStrictPort = strictPort;
     boundPortmap = portmap;
@@ -74,13 +77,23 @@ class FakeLinkPlatform implements LinkPlatform {
     return answer?.call(url, body) ?? (204, null);
   }
 
+  /// What this machine's settings say, for [systemProxy]; null: none.
+  String? systemProxySetting;
+
+  @override
+  Future<String?> systemProxy() async => systemProxySetting;
+
   /// The relays probed ([probeRelay]), the latest last; those in
   /// [network]'s [MemoryLinkNetwork.relaysDown] do not answer.
   final List<String> probed = [];
 
+  /// The proxy each probe went through ([probeRelay]), alongside [probed].
+  final List<String?> probedProxy = [];
+
   @override
-  Future<bool> probeRelay(String url) async {
+  Future<bool> probeRelay(String url, {String? proxy}) async {
     probed.add(url);
+    probedProxy.add(proxy);
     return !network.relaysDown.contains(url);
   }
 }

@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 import '../platform/data_dir.dart';
 import '../platform/event_log.dart';
 import 'link_platform.dart';
+import 'system_proxy.dart';
 
 LinkPlatform? currentLinkPlatform() => IoLinkPlatform();
 
@@ -57,6 +58,7 @@ class IoLinkPlatform implements LinkPlatform {
   Future<LinkNode> bind(
     LinkIdentity identity, {
     required List<String> relays,
+    String? proxy,
     required int port,
     bool strictPort = false,
     bool portmap = true,
@@ -64,6 +66,7 @@ class IoLinkPlatform implements LinkPlatform {
   }) => IrohLinkNode.bind(
     identity: identity,
     relays: relays,
+    proxy: proxy,
     port: port,
     strictPort: strictPort,
     accept: true,
@@ -199,9 +202,10 @@ class IoLinkPlatform implements LinkPlatform {
   }
 
   @override
-  Future<bool> probeRelay(String url) async {
+  Future<bool> probeRelay(String url, {String? proxy}) async {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 5);
     try {
+      if (proxy != null) _throughProxy(client, Uri.parse(proxy));
       final request = await client.getUrl(Uri.parse('$url/ping'));
       final response = await request.close().timeout(
         const Duration(seconds: 10),
@@ -213,6 +217,44 @@ class IoLinkPlatform implements LinkPlatform {
     } finally {
       client.close(force: true);
     }
+  }
+
+  /// [client] asks [proxy] for what it fetches (HTTP `CONNECT`), with the
+  /// user and password in it when it has them.
+  static void _throughProxy(HttpClient client, Uri proxy) {
+    final host = proxy.host.contains(':') ? '[${proxy.host}]' : proxy.host;
+    final port = proxy.port;
+    client.findProxy = (_) => 'PROXY $host:$port';
+    final info = Uri.decodeComponent(proxy.userInfo);
+    if (info.isEmpty) return;
+    final colon = info.indexOf(':');
+    final name = colon == -1 ? info : info.substring(0, colon);
+    final password = colon == -1 ? '' : info.substring(colon + 1);
+    client.authenticateProxy = (proxyHost, proxyPort, scheme, realm) {
+      client.addProxyCredentials(
+        proxyHost,
+        proxyPort,
+        realm ?? '',
+        HttpClientBasicCredentials(name, password),
+      );
+      return Future.value(true);
+    };
+  }
+
+  @override
+  Future<String?> systemProxy() async {
+    if (Platform.isWindows) {
+      final settings = await _run('reg', [
+        'query',
+        r'HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings',
+      ]);
+      return settings == null ? null : systemProxyFromRegistry(settings);
+    }
+    if (Platform.isMacOS) {
+      final settings = await _run('scutil', ['--proxy']);
+      return settings == null ? null : systemProxyFromScutil(settings);
+    }
+    return systemProxyFromEnvironment(Platform.environment);
   }
 
   @override
