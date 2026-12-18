@@ -79,8 +79,7 @@ abstract class AppLocalizations {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
-  /// and GlobalWidgetsLocalizations.delegate.
+  /// GlobalMaterialLocalizations.delegates.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
@@ -88,9 +87,7 @@ abstract class AppLocalizations {
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
         delegate,
-        GlobalMaterialLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
+        ...GlobalMaterialLocalizations.delegates,
       ];
 
   /// A list of this localizations delegate's supported locales.
@@ -15682,6 +15679,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Ask the router to map a port over UPnP, NAT-PMP, or PCP. Turn off if you already configured static port forwarding.'**
   String get mobilePortmapDescription;
+
+  /// No description provided for @mobileProxy.
+  ///
+  /// In en, this message translates to:
+  /// **'HTTP Proxy'**
+  String get mobileProxy;
+
+  /// No description provided for @mobileProxyDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'The HTTP proxy the relay connection goes through. Leave empty to connect straight to the relay.'**
+  String get mobileProxyDescription;
+
+  /// No description provided for @mobileProxyInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Not a proxy address'**
+  String get mobileProxyInvalid;
+
+  /// No description provided for @mobileUseSystemProxy.
+  ///
+  /// In en, this message translates to:
+  /// **'Use System Proxy'**
+  String get mobileUseSystemProxy;
+
+  /// No description provided for @mobileUseSystemProxyDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'The relay connection goes through the proxy this computer is set to.'**
+  String get mobileUseSystemProxyDescription;
+
+  /// No description provided for @mobileSystemProxyInUse.
+  ///
+  /// In en, this message translates to:
+  /// **'From the system\'s settings.'**
+  String get mobileSystemProxyInUse;
+
+  /// No description provided for @mobileSystemProxyNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No system proxy is set; the relay is reached directly.'**
+  String get mobileSystemProxyNone;
 
   /// No description provided for @mobilePublicAddress.
   ///

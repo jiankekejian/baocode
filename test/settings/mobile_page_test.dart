@@ -327,8 +327,14 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    final custom = find.byWidgetPredicate(
+      (widget) =>
+          widget is TextField &&
+          widget.decoration?.hintText == 'https://relay.example.com',
+    );
+
     Future<void> typeIn(String text) async {
-      await tester.enterText(find.byType(TextField), text);
+      await tester.enterText(custom, text);
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pump();
       await tester.pump();
@@ -352,11 +358,11 @@ void main() {
     expect(host.relays, [defaultLinkRelays.first]);
     expect(find.text('1. $hk1'), findsOneWidget);
     expect(find.text('In use'), findsOneWidget);
-    expect(find.byType(TextField), findsNothing);
+    expect(custom, findsNothing);
 
     // Custom, second: its address typed, added once it is one.
     await pick('Choose…', 'Custom');
-    expect(find.byType(TextField), findsOneWidget);
+    expect(custom, findsOneWidget);
     await typeIn('not an address');
     expect(find.textContaining('Not a relay address'), findsOneWidget);
     expect(host.relays, hasLength(1));
@@ -364,7 +370,7 @@ void main() {
     expect(host.relays.last, 'https://relay.example.com:8443');
     expect(find.text('2. relay.example.com:8443'), findsOneWidget);
     expect(find.textContaining('Not a relay address'), findsNothing);
-    expect(find.byType(TextField), findsNothing);
+    expect(custom, findsNothing);
 
     // Moved up to the first: bound to it alone.
     await press('Move Up', 1);
@@ -387,6 +393,75 @@ void main() {
     expect(host.relays, [defaultLinkRelays.first]);
     await press('Remove', 0);
     expect(host.relays, [defaultLinkRelays.first]);
+  });
+
+  testWidgets('the system proxy is used, checked; unchecked, one\'s own is '
+      'typed, kept, a bad one refused', (tester) async {
+    tester.view.physicalSize = const Size(900, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final platform = FakeLinkPlatform()
+      ..systemProxySetting = 'http://sys.corp:3128';
+    final host = LinkHost(workspace: Workspace.mock(), platform: platform);
+    addTearDown(host.dispose);
+    await host.load();
+    await host.setEnabled(true);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: MobileSettingsPage(host: host)),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.text('Relays'));
+    await tester.pump();
+
+    // Checked from the first: the system's, shown and not to be typed over.
+    expect(find.text('Use System Proxy'), findsOneWidget);
+    expect(host.useSystemProxy, isTrue);
+    expect(host.proxy, 'http://sys.corp:3128');
+    expect(find.text('http://sys.corp:3128'), findsOneWidget);
+    final field = find.byWidgetPredicate(
+      (widget) =>
+          widget is TextField &&
+          widget.decoration?.hintText == 'http://127.0.0.1:7890',
+    );
+    expect(field, findsNothing);
+
+    // Unchecked: what it showed, now editable.
+    await tester.tap(find.text('Use System Proxy'));
+    await tester.pump();
+    expect(host.useSystemProxy, isFalse);
+    expect(field, findsOneWidget);
+    expect(host.manualProxy, 'http://sys.corp:3128');
+
+    Future<void> typeIn(String text) async {
+      await tester.enterText(field, text);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+      await tester.pump();
+    }
+
+    await typeIn('not a proxy');
+    expect(find.text('Not a proxy address'), findsOneWidget);
+    expect(host.proxy, 'http://sys.corp:3128');
+
+    await typeIn('proxy.corp:3128');
+    expect(find.text('Not a proxy address'), findsNothing);
+    expect(host.proxy, 'http://proxy.corp:3128');
+    expect(platform.kept['proxy'], 'http://proxy.corp:3128');
+    expect(host.info, isNotNull);
+
+    // Cleared: direct.
+    await typeIn('');
+    expect(host.proxy, isNull);
+    expect(platform.kept.containsKey('proxy'), isFalse);
+
+    // Checked again: the system's, and no field.
+    await tester.tap(find.text('Use System Proxy'));
+    await tester.pump();
+    expect(host.useSystemProxy, isTrue);
+    expect(host.proxy, 'http://sys.corp:3128');
+    expect(field, findsNothing);
   });
 
   testWidgets('direct only: no relay kept, its port typed and kept alone', (
@@ -472,7 +547,14 @@ void main() {
     expect(find.text('Public Address or DDNS'), findsOneWidget);
 
     // Clearing public address and re-enabling portmap hides the public address field in Automatic mode.
-    await typeIn(find.byType(TextField), '');
+    await typeIn(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is TextField &&
+            (widget.decoration?.hintText ?? '').startsWith('home.example.com:'),
+      ),
+      '',
+    );
     expect(host.publicAddress, isNull);
     await tester.ensureVisible(find.text('Automatic Port Mapping'));
     await tester.tap(find.text('Automatic Port Mapping'));

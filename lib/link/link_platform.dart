@@ -26,10 +26,12 @@ abstract interface class LinkPlatform {
   /// taking the phones' connections; on [port] (UDP) if it is free, or
   /// only on it when [strictPort]. [portmap] enables automatic UPnP /
   /// NAT-PMP / PCP port mapping; [externalAddrs] advertises static public
-  /// socket addresses on the endpoint.
+  /// socket addresses on the endpoint. [proxy] is the HTTP(S) proxy the
+  /// relay connection goes through, if any.
   Future<LinkNode> bind(
     LinkIdentity identity, {
     required List<String> relays,
+    String? proxy,
     required int port,
     bool strictPort = false,
     bool portmap = true,
@@ -51,6 +53,12 @@ abstract interface class LinkPlatform {
   Future<(int, Object?)> postJson(Uri url, Map<String, Object?> body);
 
   /// Whether the relay at [url] answers now (its `/ping`), for one listed
-  /// before the one kept to to be gone back to.
-  Future<bool> probeRelay(String url);
+  /// before the one kept to to be gone back to. [proxy], if any: asked
+  /// through it, as the link goes.
+  Future<bool> probeRelay(String url, {String? proxy});
+
+  /// The HTTP(S) proxy this machine's settings name: Windows' Internet
+  /// Settings, macOS's `scutil --proxy`, the environment elsewhere. Null:
+  /// none.
+  Future<String?> systemProxy();
 }

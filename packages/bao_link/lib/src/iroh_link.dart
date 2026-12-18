@@ -107,10 +107,12 @@ class IrohLinkNode implements LinkNode {
   /// connections. [direct] false: through relays only (under test).
   /// [portmap] false: disables automatic UPnP / NAT-PMP / PCP port mapping.
   /// [externalAddrs]: static external socket addresses (`ip:port`, `[ip6]:port`)
-  /// advertised directly by the endpoint.
+  /// advertised directly by the endpoint. [proxy]: an HTTP(S) proxy the
+  /// relay connection goes through.
   static Future<IrohLinkNode> bind({
     required LinkIdentity identity,
     required List<String> relays,
+    String? proxy,
     int port = 0,
     bool strictPort = false,
     bool accept = false,
@@ -123,6 +125,7 @@ class IrohLinkNode implements LinkNode {
       secret: identity.privateKey,
       alpn: linkAlpn,
       relays: relays,
+      proxy: proxy,
       port: port,
       strictPort: strictPort,
       accept: accept,

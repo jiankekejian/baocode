@@ -30,6 +30,10 @@ List<String> filterActiveRelays(Iterable<String> urls) {
 
 /// [text] as a relay URL (`https://host[:port]`, a bare host taken as
 /// https), or null when it is not one.
+///
+/// A relay may also be given as the WebSocket URL it answers on
+/// (`wss://host/relay`): that is the same relay, over TLS. `ws://` stands
+/// for `http://`, for one that answers plainly.
 String? parseRelayUrl(String text) {
   var value = text.trim();
   if (value.isEmpty || value.contains(RegExp(r'\s'))) return null;
@@ -40,13 +44,48 @@ String? parseRelayUrl(String text) {
   } on FormatException {
     return null;
   }
-  if ((uri.scheme != 'https' && uri.scheme != 'http') || uri.host.isEmpty) {
+  final scheme = switch (uri.scheme) {
+    'wss' => 'https',
+    'ws' => 'http',
+    final scheme => scheme,
+  };
+  if ((scheme != 'https' && scheme != 'http') || uri.host.isEmpty) {
+    return null;
+  }
+  if (uri.path.isNotEmpty &&
+      uri.path != '/' &&
+      uri.path != '/relay' &&
+      uri.path != '/relay/') {
+    return null;
+  }
+  final port = uri.hasPort ? ':${uri.port}' : '';
+  final host = uri.host.contains(':') ? '[${uri.host}]' : uri.host;
+  return '$scheme://$host$port';
+}
+
+/// [text] as an HTTP(S) proxy (`http://[user:password@]host[:port]`), or
+/// null when it is not one. No scheme taken as `http://`.
+///
+/// iroh dials the relay through it with `CONNECT`; that is the way out of
+/// a network that allows nothing else.
+String? parseProxyUrl(String text) {
+  var value = text.trim();
+  if (value.isEmpty || value.contains(RegExp(r'\s'))) return null;
+  if (!value.contains('://')) value = 'http://$value';
+  final Uri uri;
+  try {
+    uri = Uri.parse(value);
+  } on FormatException {
+    return null;
+  }
+  if ((uri.scheme != 'http' && uri.scheme != 'https') || uri.host.isEmpty) {
     return null;
   }
   if (uri.path.isNotEmpty && uri.path != '/') return null;
-  final port = uri.hasPort ? ':${uri.port}' : '';
+  final user = uri.userInfo.isEmpty ? '' : '${uri.userInfo}@';
   final host = uri.host.contains(':') ? '[${uri.host}]' : uri.host;
-  return '${uri.scheme}://$host$port';
+  final port = uri.hasPort ? ':${uri.port}' : '';
+  return '${uri.scheme}://$user$host$port';
 }
 
 /// The relays to keep to: BaoCode's, and the user's own [custom] ones (a

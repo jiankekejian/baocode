@@ -299,6 +299,11 @@ struct BindConfig {
     alpn: String,
     #[serde(default)]
     relays: Vec<String>,
+    /// An HTTP(S) proxy (`http://[user:password@]host:port`) that the relay
+    /// connection goes through, for a network that allows no direct one.
+    /// Empty or absent: straight to the relay.
+    #[serde(default)]
+    proxy: Option<String>,
     /// The UDP port wanted (both IPv4 and IPv6); any free one if taken, or 0.
     #[serde(default)]
     port: u16,
@@ -381,6 +386,24 @@ pub unsafe extern "C" fn bi_endpoint_bind(
     });
 }
 
+/// [text] as the HTTP proxy iroh dials the relay through: `http://` or
+/// `https://`, an optional user and password, and no scheme taken as
+/// `http://`.
+fn proxy_url(text: &str) -> Result<url::Url, Fail> {
+    let text = text.trim();
+    let text = if text.contains("://") {
+        text.to_string()
+    } else {
+        format!("http://{text}")
+    };
+    let url =
+        url::Url::parse(&text).map_err(|_| Fail::Err(format!("not a proxy address: {text}")))?;
+    if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none() {
+        return Err(Fail::Err(format!("not an HTTP proxy address: {text}")));
+    }
+    Ok(url)
+}
+
 async fn bind(secret: &[u8; 32], config: &BindConfig, port: u16) -> Result<Endpoint, Fail> {
     let relays: RelayMap = config
         .relays
@@ -405,6 +428,13 @@ async fn bind(secret: &[u8; 32], config: &BindConfig, port: u16) -> Result<Endpo
         .relay_mode(relay_mode)
         .net_report_config(net_report)
         .transport_config(transport);
+    if let Some(proxy) = config
+        .proxy
+        .as_deref()
+        .filter(|proxy| !proxy.trim().is_empty())
+    {
+        builder = builder.proxy_url(proxy_url(proxy)?);
+    }
     if !config.portmap {
         builder = builder.portmapper_config(PortmapperConfig::Disabled);
     }
@@ -955,4 +985,24 @@ pub extern "C" fn bi_stream_reset(handle: i64) {
     runtime().spawn(async move {
         let _ = stream.recv.lock().await.stop(VarInt::from_u32(0));
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::proxy_url;
+
+    #[test]
+    fn a_proxy_is_an_http_url_with_its_credentials() {
+        let url = |text| proxy_url(text).ok().map(|url| url.to_string());
+        assert_eq!(
+            url("127.0.0.1:7890").as_deref(),
+            Some("http://127.0.0.1:7890/")
+        );
+        assert_eq!(
+            url("https://user:pass@proxy.corp:8443").as_deref(),
+            Some("https://user:pass@proxy.corp:8443/")
+        );
+        assert_eq!(url("socks5://127.0.0.1:1080"), None);
+        assert_eq!(url("not a proxy"), None);
+    }
 }
